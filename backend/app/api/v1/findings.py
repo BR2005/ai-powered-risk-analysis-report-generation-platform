@@ -4,7 +4,10 @@ from app.database import get_db
 from app.models.assessment import Finding
 from app.schemas.assessment import FindingResponse
 
-router = APIRouter(prefix="/findings", tags=["Findings"])
+router = APIRouter(
+    prefix="/findings",
+    tags=["Findings"],
+)
 
 @router.get("", response_model=list[FindingResponse])
 def get_findings(

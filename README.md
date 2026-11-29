@@ -13,7 +13,7 @@
   - Uses Google DeepMind's configured **Gemma 4** model as the autonomous routing supervisor.
   - Dynamic conditional routing: Gemma 4 inspects real-time assessment findings, severity levels, and evidence verification status to decide which specialist agent runs next instead of following a fixed linear sequence.
   - Bounded feedback loops: The supervisor can request additional security checks or deeper evidence verification passes when high or critical vulnerabilities are discovered.
-  - Safety & Guardrails: Model output validation, strict tool allowlist enforcement (`ALLOWED_AGENT_TOOLS`), prevention of arbitrary code execution, and hard execution caps (`MAX_SUPERVISOR_ITERATIONS = 8`, `MAX_EXTRA_SECURITY_LOOPS = 2`).
+  - Safety & Guardrails: Model output validation, strict tool allowlist enforcement (`ALLOWED_AGENT_TOOLS`), prevention of arbitrary code execution, and hard execution caps (`MAX_SUPERVISOR_ITERATIONS = 10`, `MAX_EXTRA_SECURITY_LOOPS = 2`).
   - Deterministic priority-queue guardrail: Seamlessly steps in if the model is offline or unreachable.
 - **Static Security Analysis:** AST-level and signature-based detection for GenAI risks:
   - Direct and indirect **Prompt Injection** (F-strings, unsanitized concatenation)
@@ -32,11 +32,16 @@
   7. *Report Generation Agent:* Assembles structured JSON reports and executive PDF audit artifacts.
 - **Full Crosswalk Framework Coverage:**
   - **OWASP GenAI Top 10** (LLM01–LLM10)
+  - **OWASP MCP Top 10** (MCP01:2025–MCP10:2025)
+  - **OWASP Top 10 for Agentic Applications** (ASI01–ASI10, 2026)
+  - **OWASP Top 10 Web Application Security Risks** (A01:2025–A10:2025)
+  - **OWASP API Security Top 10** (API1:2023–API10:2023)
   - **NIST AI RMF 1.0** (Govern, Map, Measure, Manage)
   - **MITRE ATLAS** (AML.T0051, AML.T0054, AML.T0043, AML.T0025, AML.T0040)
   - **ISO/IEC 42001:2023** (AI Management Systems)
   - **ISO/IEC 23894:2023** (AI Risk Management Guidance)
   - **EU AI Act** (Articles 9, 10, 13, 14, 15, 50)
+- The four additional OWASP catalogs are selectable during assessment and included by default. Static rules link detected evidence to relevant controls; controls without applicable static evidence remain **NOT_EVIDENCED**, not passed. These catalogs are assessment aids and do not replace dynamic testing or manual review.
 - **Dual Runtime Support:** Operates 100% out of the box with deterministic safety guardrails without requiring paid API keys or external services, with optional pluggable support for Gemma 4 via Google AI Studio, local Ollama, or OpenAI-compatible endpoints.
 
 ---
@@ -68,6 +73,10 @@ genai-security-platform/
 │   ├── schema.json             # JSON Schema for control definitions
 │   ├── frameworks.json         # Frameworks registry
 │   ├── owasp_genai_top10.json
+│   ├── owasp_mcp_top10.json
+│   ├── owasp_agentic_top10.json
+│   ├── owasp_web_top10.json
+│   ├── owasp_api_top10.json
 │   ├── nist_ai_rmf.json
 │   ├── mitre_atlas.json
 │   ├── iso_42001.json
@@ -95,11 +104,14 @@ Open a PowerShell terminal:
 # Navigate to backend directory
 cd "d:\ai powered risk analysis report generation platform\backend"
 
+# Copy .env.example to .env.
+# Replace the placeholder model credentials if using a hosted model.
+
 # Activate existing virtual environment
 .\.venv\Scripts\Activate.ps1
 
 # Run the FastAPI server
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload --env-file .env
 ```
 The backend API is now live at `http://127.0.0.1:8000`.
 - Health Check: `http://127.0.0.1:8000/health`
@@ -120,6 +132,14 @@ Open your browser to `http://localhost:5173`.
 
 ## 4. Docker Compose Setup
 
+Copy the root `.env.example` to `.env` and set a unique database password before starting the stack:
+
+```env
+POSTGRES_PASSWORD=replace_with_a_long_url_safe_random_secret
+```
+
+Assessment, finding, and report APIs do not require authentication. Anyone who can reach the backend can view, create, or modify assessment data. Keep deployments on a trusted network or put an authenticated access-control layer (for example, an identity-aware reverse proxy) in front of the backend before exposing it publicly.
+
 To launch the full stack (FastAPI Backend, React Nginx Frontend, and PostgreSQL with pgvector):
 
 ```powershell
@@ -127,8 +147,13 @@ To launch the full stack (FastAPI Backend, React Nginx Frontend, and PostgreSQL 
 docker compose up --build
 ```
 - Frontend UI: `http://localhost:3000`
-- Backend API: `http://localhost:8000`
+- Backend API: `http://127.0.0.1:8000` (bound to localhost)
 - Swagger Docs: `http://localhost:8000/docs`
+- PostgreSQL is available only to services on the internal Docker network.
+
+### Deploying the frontend separately (for example, Vercel)
+
+Set the Vercel build environment variable `VITE_API_BASE_URL` to the backend origin `https://ai-powered-risk-analysis-report.onrender.com` (no trailing slash). The production bundle uses this URL by default; setting it explicitly in Vercel makes the deployment configuration clear. On Render, set `CORS_ALLOWED_ORIGINS` to the comma-separated list `https://ai-powered-risk-analysis-report-generation-platform-6nhs2ch2j.vercel.app,http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000`. CORS is restricted to these origins and does not enable credentials. The browser uses `/health` and `/api/v1/...` paths against the backend origin; do not append `/api/v1` to `VITE_API_BASE_URL`.
 
 ---
 
@@ -140,7 +165,7 @@ Run the full automated test suite to verify the autonomous Gemma 4 multi-agent s
 cd "d:\ai powered risk analysis report generation platform\backend"
 .\.venv\Scripts\Activate.ps1
 
-# Run all 15 tests
+# Run all backend tests
 pytest -v
 
 # Run dedicated multi-agent autonomous supervisor tests

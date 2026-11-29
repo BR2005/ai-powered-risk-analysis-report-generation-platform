@@ -7,7 +7,13 @@ import type {
   HealthStatus 
 } from '../types';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
+const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
+const API_BASE_URL = (
+  configuredApiBaseUrl ||
+  (import.meta.env.PROD ? 'https://ai-powered-risk-analysis-report.onrender.com' : '')
+)
+  .replace(/\/api\/v1\/?$/, '')
+  .replace(/\/+$/, '');
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
@@ -70,6 +76,16 @@ export const getReportJson = async (assessmentId: string): Promise<any> => {
   return data;
 };
 
-export const getReportPdfUrl = (assessmentId: string): string => {
-  return `${API_BASE_URL}/api/v1/assessments/${assessmentId}/report.pdf`;
+export const downloadReportPdf = async (assessmentId: string): Promise<void> => {
+  const { data } = await api.get<Blob>(`/api/v1/assessments/${assessmentId}/report.pdf`, {
+    responseType: 'blob',
+  });
+  const url = URL.createObjectURL(data);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `assessment-${assessmentId.slice(0, 8)}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
